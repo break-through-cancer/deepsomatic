@@ -22,6 +22,8 @@ if (!params.containsKey('deepsomatic_runs'))    params.deepsomatic_runs = null
 // DeepSomatic-specific options
 if (!params.containsKey('num_streams_per_gpu')) params.num_streams_per_gpu = 1
 if (!params.containsKey('enable_gvcf'))         params.enable_gvcf = false
+if (!params.containsKey('num_gpus'))            params.num_gpus = 1           // GPUs per task; >1 adds --run-partition
+if (!params.containsKey('gpu_num_per_partition')) params.gpu_num_per_partition = null  // null = tool default (2)
 if (!params.containsKey('interval_file'))       params.interval_file = null   // optional BED to restrict calling
 
 // Empty list stands in for "no file" so the optional path input stages nothing
@@ -70,6 +72,9 @@ process DEEPSOMATIC {
         --in-normal-bam !{normal_bam} \
         --ref !{ref_fasta} \
         --out-variants !{sampleName}.vcf.gz \
+        --num-gpus !{params.num_gpus} \
+        !{(params.num_gpus as int) > 1 ? '--run-partition' : ''} \
+        !{(params.num_gpus as int) > 1 && params.gpu_num_per_partition ? '--gpu-num-per-partition ' + params.gpu_num_per_partition : ''} \
         --num-streams-per-gpu !{params.num_streams_per_gpu} \
         !{params.enable_gvcf ? '--run-deepsomatic-gvcf' : ''} \
         ${interval_arg} \
@@ -96,6 +101,12 @@ workflow {
     if (!params.ref_fasta || !params.ref_fai) {
         error "Missing required reference params: ref_fasta, ref_fai"
     }
+
+    def n_gpus = params.num_gpus as int
+    def per_part = (params.gpu_num_per_partition ?: 2) as int
+    if (n_gpus < 1) error "num_gpus must be >= 1"
+    // --run-partition needs num_gpus to be a multiple of gpu_num_per_partition (tool default 2)
+    if (n_gpus > 1 && n_gpus % per_part != 0) error "num_gpus (${n_gpus}) must be a multiple of gpu_num_per_partition (${per_part})"
 
     ref_fasta = file(params.ref_fasta, checkIfExists: true)
     ref_fai = file(params.ref_fai, checkIfExists: true)

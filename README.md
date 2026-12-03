@@ -32,6 +32,7 @@ Provide tumor-normal BAM (or CRAM, with `.crai` index) pairs via JSON config. Th
 
 - `num_streams_per_gpu`: Number of parallel streams per GPU (1-6). Default: 1 (higher values are faster but use more host memory)
 - `enable_gvcf`: Generate gVCF output. Default: false
+- `num_gpus`: GPUs per sample (1, 2 or 4). Default: 1. Above 1 the pipeline adds `--run-partition` (optionally `--gpu-num-per-partition`, tool default 2) and `process-compute.config` requests that many GPUs.
 - `interval_file`: Optional BED file restricting calling to target regions (passed to `pbrun deepsomatic --interval-file`). Default: none (genome-wide)
 
 ## Cost Estimation

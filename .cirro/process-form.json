@@ -30,6 +30,14 @@
         "minimum": 1,
         "maximum": 6
       },
+      "num_gpus": {
+        "title": "GPUs per sample",
+        "description": "Number of GPUs for each DeepSomatic task (1, 2 or 4). 1 = current behaviour (16 CPUs / 120 GB). 2 or 4 add --run-partition and request a multi-GPU instance (A10G g5.12xlarge has 4 GPUs, 48 vCPU, 192 GiB; there is no 2-GPU A10G instance). Default: 1",
+        "type": "integer",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 4
+      },
       "enable_gvcf": {
         "title": "Output gVCF",
         "description": "Generate gVCF output in addition to VCF",
