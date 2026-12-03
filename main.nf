@@ -35,7 +35,7 @@ def NO_FILE = []
 process DEEPSOMATIC {
     tag "${sampleName}"
     label 'process_high'
-    container "nvcr.io/nvidia/clara/clara-parabricks:4.8.0-1"
+    container "nvcr.io/nvidia/clara/clara-parabricks:4.6.0-1"
     // Published files carry the caller name (<sample>.deepsomatic.vcf.gz) so downstream
     // tools such as consensus-calling can tell callers apart by filename. saveAs only
     // changes the published copy; it is not part of the task cache key.
