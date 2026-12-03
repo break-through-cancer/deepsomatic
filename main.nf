@@ -78,7 +78,13 @@ process DEEPSOMATIC {
         --num-streams-per-gpu !{params.num_streams_per_gpu} \
         !{params.enable_gvcf ? '--run-deepsomatic-gvcf' : ''} \
         ${interval_arg} \
-        > !{sampleName}.log 2>&1
+        > !{sampleName}.log 2>&1 || {
+            rc=$?
+            # The sample log is not copied out of a failed task, so show the end of it in the task's stderr
+            echo "pbrun deepsomatic failed with exit code ${rc}; last 80 lines of its log:" >&2
+            tail -n 80 !{sampleName}.log >&2 || true
+            exit ${rc}
+        }
 
     # Verify output. pbrun may not write a .tbi, so index it if we can, but don't fail the
     # task over a missing index (the VCF itself can take hours to produce).
