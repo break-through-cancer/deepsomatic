@@ -22,7 +22,8 @@ if (!params.containsKey('deepsomatic_runs'))    params.deepsomatic_runs = null
 // DeepSomatic-specific options
 if (!params.containsKey('num_streams_per_gpu')) params.num_streams_per_gpu = 1
 if (!params.containsKey('num_gpus'))            params.num_gpus = 1           // GPUs per task; >1 adds --run-partition
-if (!params.containsKey('gpu_num_per_partition')) params.gpu_num_per_partition = null  // null = tool default (2)
+if (!params.containsKey('run_partition'))       params.run_partition = false  // opt-in: split the genome across GPU groups
+if (!params.containsKey('gpu_num_per_partition')) params.gpu_num_per_partition = null  // only with run_partition; null = tool default (2)
 if (!params.containsKey('interval_file'))       params.interval_file = null   // optional BED to restrict calling
 
 // Empty list stands in for "no file" so the optional path input stages nothing
@@ -59,11 +60,27 @@ process DEEPSOMATIC {
     '''
     set -euxo pipefail
 
+    # ---- Diagnostics: printed to stderr so they show in the Cirro task log even if pbrun fails ----
+    echo "[debug $(date -u +%FT%TZ)] task start on $(hostname): $(nproc) CPUs, $(awk '/MemTotal/{printf "%.0f", $2/1048576}' /proc/meminfo) GB RAM seen" >&2
+    echo "[debug] container memory limit: $(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || echo unknown)" >&2
+    echo "[debug] requested by Nextflow: !{task.cpus} CPUs, !{task.memory}, !{task.accelerator ? task.accelerator.request : 0} GPU(s); num_gpus=!{params.num_gpus} streams_per_gpu=!{params.num_streams_per_gpu} run_partition=!{params.run_partition}" >&2
+    if command -v nvidia-smi >/dev/null 2>&1; then
+        echo "[debug] GPUs visible: $(nvidia-smi --query-gpu=name --format=csv,noheader | wc -l)" >&2
+        nvidia-smi --query-gpu=index,name,memory.total,driver_version --format=csv,noheader >&2 || true
+    else
+        echo "[debug] nvidia-smi not available" >&2
+    fi
+    echo "[debug] free disk in work dir:" >&2; df -h . >&2 || true
+    echo "[debug] pbrun version:" >&2; pbrun --version >&2 || true
+    ls -lL *.bam *.bai *.fasta* >&2 || true
+
     # Optionally restrict calling to the regions in a BED file (genome-wide when unset)
     interval_arg=""
     if [ -n "!{interval_file}" ]; then
         interval_arg="--interval-file !{interval_file}"
     fi
+
+    echo "[debug $(date -u +%FT%TZ)] inputs ready, starting pbrun deepsomatic" >&2
 
     # Run DeepSomatic
     pbrun deepsomatic \
@@ -72,14 +89,18 @@ process DEEPSOMATIC {
         --ref !{ref_fasta} \
         --out-variants !{sampleName}.vcf.gz \
         --num-gpus !{params.num_gpus} \
-        !{(params.num_gpus as int) > 1 ? '--run-partition' : ''} \
-        !{(params.num_gpus as int) > 1 && params.gpu_num_per_partition ? '--gpu-num-per-partition ' + params.gpu_num_per_partition : ''} \
+        !{params.run_partition.toString() == 'true' ? '--run-partition' : ''} \
+        !{params.run_partition.toString() == 'true' && params.gpu_num_per_partition ? '--gpu-num-per-partition ' + params.gpu_num_per_partition : ''} \
         --num-streams-per-gpu !{params.num_streams_per_gpu} \
         ${interval_arg} \
         > !{sampleName}.log 2>&1 || {
             rc=$?
             # The sample log is not copied out of a failed task, so show the end of it in the task's stderr
             echo "pbrun deepsomatic failed with exit code ${rc}; last 80 lines of its log:" >&2
+            echo "[debug $(date -u +%FT%TZ)] failed after ${SECONDS}s since task start" >&2
+            echo "[debug] free disk now:" >&2; df -h . >&2 || true
+            echo "[debug] memory now (GB):" >&2; free -g >&2 || true
+            nvidia-smi --query-gpu=index,memory.used,memory.total --format=csv,noheader >&2 || true
             tail -n 80 !{sampleName}.log >&2 || true
             exit ${rc}
         }
@@ -109,8 +130,11 @@ workflow {
     def n_gpus = params.num_gpus as int
     def per_part = (params.gpu_num_per_partition ?: 2) as int
     if (n_gpus < 1) error "num_gpus must be >= 1"
-    // --run-partition needs num_gpus to be a multiple of gpu_num_per_partition (tool default 2)
-    if (n_gpus > 1 && n_gpus % per_part != 0) error "num_gpus (${n_gpus}) must be a multiple of gpu_num_per_partition (${per_part})"
+    // --run-partition (opt-in) needs at least 2 GPUs and num_gpus a multiple of gpu_num_per_partition (tool default 2)
+    if (params.run_partition.toString() == 'true') {
+        if (n_gpus < 2) error "run_partition needs num_gpus >= 2"
+        if (n_gpus % per_part != 0) error "num_gpus (${n_gpus}) must be a multiple of gpu_num_per_partition (${per_part})"
+    }
 
     ref_fasta = file(params.ref_fasta, checkIfExists: true)
     ref_fai = file(params.ref_fai, checkIfExists: true)
