@@ -21,7 +21,6 @@ if (!params.containsKey('deepsomatic_runs'))    params.deepsomatic_runs = null
 
 // DeepSomatic-specific options
 if (!params.containsKey('num_streams_per_gpu')) params.num_streams_per_gpu = 1
-if (!params.containsKey('enable_gvcf'))         params.enable_gvcf = false
 if (!params.containsKey('num_gpus'))            params.num_gpus = 1           // GPUs per task; >1 adds --run-partition
 if (!params.containsKey('gpu_num_per_partition')) params.gpu_num_per_partition = null  // null = tool default (2)
 if (!params.containsKey('interval_file'))       params.interval_file = null   // optional BED to restrict calling
@@ -36,7 +35,7 @@ def NO_FILE = []
 process DEEPSOMATIC {
     tag "${sampleName}"
     label 'process_high'
-    container "nvcr.io/nvidia/clara/clara-parabricks:4.6.0-1"
+    container "nvcr.io/nvidia/clara/clara-parabricks:4.8.0-1"
     // Published files carry the caller name (<sample>.deepsomatic.vcf.gz) so downstream
     // tools such as consensus-calling can tell callers apart by filename. saveAs only
     // changes the published copy; it is not part of the task cache key.
@@ -76,7 +75,6 @@ process DEEPSOMATIC {
         !{(params.num_gpus as int) > 1 ? '--run-partition' : ''} \
         !{(params.num_gpus as int) > 1 && params.gpu_num_per_partition ? '--gpu-num-per-partition ' + params.gpu_num_per_partition : ''} \
         --num-streams-per-gpu !{params.num_streams_per_gpu} \
-        !{params.enable_gvcf ? '--run-deepsomatic-gvcf' : ''} \
         ${interval_arg} \
         > !{sampleName}.log 2>&1 || {
             rc=$?

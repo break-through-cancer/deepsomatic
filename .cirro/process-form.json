@@ -38,12 +38,6 @@
         "minimum": 1,
         "maximum": 4
       },
-      "enable_gvcf": {
-        "title": "Output gVCF",
-        "description": "Generate gVCF output in addition to VCF",
-        "type": "boolean",
-        "default": false
-      },
       "interval_file": {
         "title": "Target intervals",
         "description": "Optional BED file restricting DeepSomatic calling to these regions. Leave blank for genome-wide calling.",
