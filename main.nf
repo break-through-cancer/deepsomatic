@@ -80,14 +80,21 @@ process DEEPSOMATIC {
         interval_arg="--interval-file !{interval_file}"
     fi
 
-    echo "[debug $(date -u +%FT%TZ)] inputs ready, starting pbrun deepsomatic" >&2
+    # pbrun rejects --run-partition with .gz output ("--run-partition cannot work with .gz output"),
+    # so partitioned runs write a plain .vcf that is compressed afterwards. Other runs write .vcf.gz directly.
+    out_vcf="!{sampleName}.vcf.gz"
+    if [ "!{params.run_partition}" = "true" ]; then
+        out_vcf="!{sampleName}.vcf"
+    fi
+
+    echo "[debug $(date -u +%FT%TZ)] inputs ready, starting pbrun deepsomatic (output ${out_vcf})" >&2
 
     # Run DeepSomatic
     pbrun deepsomatic \
         --in-tumor-bam !{tumor_bam} \
         --in-normal-bam !{normal_bam} \
         --ref !{ref_fasta} \
-        --out-variants !{sampleName}.vcf.gz \
+        --out-variants ${out_vcf} \
         --num-gpus !{params.num_gpus} \
         !{params.run_partition.toString() == 'true' ? '--run-partition' : ''} \
         !{params.run_partition.toString() == 'true' && params.gpu_num_per_partition ? '--gpu-num-per-partition ' + params.gpu_num_per_partition : ''} \
@@ -104,6 +111,17 @@ process DEEPSOMATIC {
             tail -n 80 !{sampleName}.log >&2 || true
             exit ${rc}
         }
+
+    # Partitioned runs wrote a plain .vcf: compress it to the .vcf.gz the rest of the pipeline expects.
+    if [ "${out_vcf}" = "!{sampleName}.vcf" ]; then
+        test -s !{sampleName}.vcf
+        if command -v bgzip >/dev/null 2>&1; then
+            bgzip -f !{sampleName}.vcf
+        else
+            echo "[warn] bgzip not found; using gzip (the VCF will not be tabix-indexable)" >&2
+            gzip -f !{sampleName}.vcf
+        fi
+    fi
 
     # Verify output. pbrun may not write a .tbi, so index it if we can, but don't fail the
     # task over a missing index (the VCF itself can take hours to produce).
