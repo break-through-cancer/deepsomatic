@@ -6,5 +6,6 @@
   "num_streams_per_gpu": "$.dataset.params.num_streams_per_gpu",
   "num_gpus": "$.dataset.params.num_gpus",
   "run_partition": "$.dataset.params.run_partition",
+  "gpu_num_per_partition": "$.dataset.params.gpu_num_per_partition",
   "interval_file": "$.dataset.params.interval_file"
 }
