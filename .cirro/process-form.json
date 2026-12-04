@@ -36,6 +36,14 @@
         "type": "boolean",
         "default": false
       },
+      "gpu_num_per_partition": {
+        "title": "GPUs per partition",
+        "description": "Only used when Run partitions is on. How many GPUs work together on each partition of the genome; GPUs per sample must be a multiple of this. The number of partitions is GPUs per sample divided by this value (4 GPUs at 2 per partition = 2 partitions). Default: 2 (the tool default)",
+        "type": "integer",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 4
+      },
       "num_gpus": {
         "title": "GPUs per sample",
         "description": "Number of GPUs for each DeepSomatic task (1, 2 or 4). 1 = current behaviour (16 CPUs / 120 GB). 2 or 4 pass --num-gpus and request a multi-GPU instance (A10G g5.12xlarge has 4 GPUs, 48 vCPU, 192 GiB; there is no 2-GPU A10G instance). Default: 1",
